@@ -1,7 +1,7 @@
 ﻿# Réponses du TP — SpamGuard (API Locale & API Hébergée)
 
 - **Étudiant :** YAKAWA GREGOIRE BIHINA
-- **Établissement / Classe :** SUP'PTIC Yaoundé — ITT2B (Groupe 4), spécialité Informatique Réseau (IR)
+- **Établissement / Classe :** SUP'PTIC Yaoundé — ITT3 - IR (Informatique Réseau)
 
 ---
 
