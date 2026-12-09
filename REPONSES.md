@@ -1,17 +1,52 @@
-# Réponses aux questions de cours et analyse de test — SpamGuard
+﻿# Réponses — Partie Finale (API hébergée, MVVM et résilience réseau)
 
-## 1. Étape 1 — Exactitude d'un modèle naïf et limites de l'exactitude (Accuracy)
-- Exactitude d'un modèle qui répond toujours ham : environ 86,6 % (part de la classe majoritaire ham dans le dataset SMS Spam Collection, contre environ 13,4 % de spam).
-- Pourquoi l'exactitude seule est trompeuse : sur un dataset déséquilibré, prédire toujours ham donne 86,6 % d'exactitude mais laisse passer 100 % des spams (rappel spam = 0 %). Il faut regarder précision, rappel et F1 sur la classe spam.
+## Partie A — Tableau des routes de l'API (`https://spamguard.sikapal.org/`)
 
-## 2. Étape 1 — Faux positif vs Faux négatif et métrique prioritaire
-- Erreur la plus grave : un faux négatif (arnaque classée ham) laisse passer une fraude (risque financier / code PIN / Mobile Money) ; un faux positif (message fiable classé spam) peut masquer un SMS légitime et nuire à la confiance. Dans un filtre anti-arnaque, le faux négatif est particulièrement critique pour la sécurité.
-- Métrique à surveiller en priorité : le rappel (recall) sur la classe spam pour ne rater aucune arnaque, équilibré avec la précision via le score F1.
+| Méthode | Route | Rôle | Données envoyées / Paramètres | Réponse attendue |
+|---|---|---|---|---|
+| `GET` | `/api/sante` | Vérifier la disponibilité et l'état de santé du serveur | Aucun | Objet JSON indiquant l'état du serveur (ex. `statut: "ok"`) |
+| `POST` | `/api/analyser` | Analyser un message pour détecter s'il s'agit d'un spam / arnaque | Corps JSON contenant le texte du message (`RequeteAnalyse`) | Résultat d'analyse (`ReponseAnalyse` : indicateur spam/fiable, score de confiance, etc.) |
 
-## 3. Étape 5 — Persistance de l'historique après fermeture complète de l'application
-- Que devient l'historique : il est perdu / vidé lorsqu'on ferme complètement l'application puis qu'on la rouvre.
-- Pourquoi : l'historique est stocké en mémoire (RAM) dans AnalyseRepository (MutableLiveData / liste en mémoire) et non sur disque ; la fermeture du processus libère la mémoire.
-- Comment le conserver : utiliser une base locale SQLite / Room (comme dans le TP Carnet de Personnes) ou une sauvegarde locale persistante.
+---
 
-## 4. Étape 4 — Test d'un SMS d'arnaque en français
-Testé sur un SMS d'arnaque en français (ex. gain Mobile Money / lien urgent) : le modèle entraîné sur le dataset anglais SMS Spam Collection reconnaît mal ou classe en ham les messages en français car le vocabulaire TF-IDF est appris sur l'anglais.
+## Partie B — Passage à l'API hébergée sur téléphone physique
+- Configuration de `RetrofitClient` avec l'URL HTTPS de production : `https://spamguard.sikapal.org/`.
+- Retrait de la configuration HTTP local non chiffré (`usesCleartextTraffic` / `networkSecurityConfig`) dans `AndroidManifest.xml`, tout en conservant `<uses-permission android:name="android.permission.INTERNET" />`.
+- Application testée et validée de manière autonome sur téléphone physique (sans serveur local sur le PC).
+- Captures d'écran prises sur téléphone physique :
+  - Pastille verte (`Serveur en ligne`)
+  - Pastille rouge (`Serveur hors ligne` en mode avion)
+
+---
+
+## Partie C — Intégration de `/api/sante` en architecture MVVM
+- **Modèle (`EtatServeur`)** : encapsule l'état retourné par `/api/sante`.
+- **Réseau (`ApiService` & `RetrofitClient`)** : déclaration de `@GET("api/sante") Call<EtatServeur> verifierEtatServeur();` et client Retrofit configuré en HTTPS.
+- **Repository (`AnalyseRepository`)** : exécute l'appel asynchrone `.enqueue(...)` et expose un `LiveData<Resultat<EtatServeur>>` (`CHARGEMENT`, `SUCCES`, `ERREUR`).
+- **ViewModel (`AnalyseViewModel`)** : expose l'état observable à la vue (`getEtatServeur()`) et déclenche `verifierServeur()`.
+- **Vue (`MainActivity`)** : observe uniquement le `LiveData` du ViewModel et met à jour `chipServeur` (aucun appel `Retrofit` ni `OkHttp` directement dans l'Activity).
+
+---
+
+## Partie D — Tableau des scénarios d'erreur
+
+| # | Situation testée | Callback Retrofit | Comportement / Exception observée | Explication |
+|---|---|---|---|---|
+| 1 | Téléphone en mode avion + appel | `onFailure` | `UnknownHostException` / `ConnectException` | Aucune interface réseau active ; la requête ne peut pas partir vers Internet. |
+| 2 | Faute de frappe dans le nom de domaine | `onFailure` | `UnknownHostException` | Échec de résolution DNS : le domaine n'existe pas. |
+| 3 | URL en `http://` au lieu de `https://` | `onFailure` / `IOException` | Blocage cleartext ou échec de connexion / redirection | Android bloque par défaut le trafic HTTP clair et le serveur cible attend du HTTPS. |
+| 4 | Chemin erroné dans `ApiService` (`api/sant`) | `onResponse` (`isSuccessful() == false`) | Réponse HTTP `404` (`Not Found`) | Le serveur est joint, mais l'endpoint demandé n'existe pas. |
+| 5 | Texte composé uniquement d'espaces (`"   "`) | `onResponse` (`isSuccessful() == false`) | Réponse HTTP `400` / `422` (selon validation API) | La requête atteint l'API, qui rejette un message vide après `.trim()`. |
+
+---
+
+## Questions de compréhension
+
+1. **Pourquoi respecter l'architecture MVVM (sans appel Retrofit dans `MainActivity`) ?**
+   Cela sépare l'affichage (UI) de la logique réseau et des données, évite les fuites mémoire liées au cycle de vie de l'Activity, facilite la maintenance et permet de conserver l'état lors des changements de configuration.
+
+2. **Quelle est la différence entre `onFailure` et `onResponse` avec `response.isSuccessful() == false` dans Retrofit ?**
+   `onFailure` se produit lorsqu'aucune réponse HTTP valide n'a pu être reçue (panne réseau, DNS introuvable, timeout, erreur TLS/cleartext). `onResponse` indique que le serveur a bien répondu au niveau réseau, mais avec un code HTTP d'erreur (ex. `400`, `404`, `500`) lorsque `isSuccessful()` est `false`.
+
+3. **Pourquoi passer en `https://` et retirer `usesCleartextTraffic` en production ?**
+   HTTPS chiffre les échanges entre l'application et le serveur, garantit l'authenticité du serveur et protège les messages analysés contre l'interception ou la modification sur le réseau.

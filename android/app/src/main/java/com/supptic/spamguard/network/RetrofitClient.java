@@ -8,7 +8,7 @@ import retrofit2.converter.gson.GsonConverterFactory;
 
 public class RetrofitClient {
     // Émulateur -> PC hôte, port de uvicorn. Téléphone réel : "http://192.168.x.x:8000/"
-    private static final String BASE_URL = "http://10.23.166.14:8000/";
+    private static final String BASE_URL = "https://spamguard.sikapal.org/";
     private static ApiService api;
 
     public static synchronized ApiService getApi() {

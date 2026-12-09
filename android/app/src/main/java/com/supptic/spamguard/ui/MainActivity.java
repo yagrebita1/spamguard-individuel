@@ -19,10 +19,13 @@ import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.chip.Chip;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputLayout;
 import com.supptic.spamguard.R;
+import com.supptic.spamguard.data.Resultat;
+import com.supptic.spamguard.model.EtatServeur;
 import com.supptic.spamguard.model.ReponseAnalyse;
 import com.supptic.spamguard.viewmodel.AnalyseViewModel;
 
@@ -33,6 +36,7 @@ public class MainActivity extends AppCompatActivity {
     private MaterialButton btnAnalyser;
     private LinearProgressIndicator progress;
     private MaterialCardView cardResultat;
+    private Chip chipServeur;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,8 +47,8 @@ public class MainActivity extends AppCompatActivity {
         btnAnalyser = findViewById(R.id.btnAnalyser);
         progress = findViewById(R.id.progress);
         cardResultat = findViewById(R.id.cardResultat);
+        chipServeur = findViewById(R.id.chipServeur);
 
-        // Menu de la barre (entrées ajoutées aux étapes 5 et 6)
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
@@ -58,16 +62,13 @@ public class MainActivity extends AppCompatActivity {
             return false;
         });
 
-        // Bouton Coller
         findViewById(R.id.btnColler).setOnClickListener(v -> collerDepuisPressePapiers());
 
-        // Exemples
         findViewById(R.id.chipArnaque).setOnClickListener(v ->
                 tilMessage.getEditText().setText(R.string.texte_exemple_arnaque));
         findViewById(R.id.chipNormal).setOnClickListener(v ->
                 tilMessage.getEditText().setText(R.string.texte_exemple_normal));
 
-        // ViewModel
         viewModel = new ViewModelProvider(this).get(AnalyseViewModel.class);
         viewModel.getAnalyse().observe(this, resultat -> {
             switch (resultat.etat) {
@@ -90,7 +91,55 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        viewModel.getEtatServeur().observe(this, this::afficherEtatServeur);
+
+        if (chipServeur != null) {
+            chipServeur.setOnClickListener(v -> viewModel.verifierServeur());
+        }
+
         btnAnalyser.setOnClickListener(v -> lancerAnalyse());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (viewModel != null) {
+            viewModel.verifierServeur();
+        }
+    }
+
+    private void afficherEtatServeur(Resultat<EtatServeur> resultat) {
+        if (chipServeur == null || resultat == null) return;
+
+        int blanc = ContextCompat.getColor(this, R.color.on_primary);
+        int vert = ContextCompat.getColor(this, R.color.safe);
+        int rouge = ContextCompat.getColor(this, R.color.danger);
+        int fondChargement = ContextCompat.getColor(this, R.color.on_primary_20);
+
+        chipServeur.setChipIconTint(ColorStateList.valueOf(blanc));
+
+        switch (resultat.etat) {
+            case CHARGEMENT:
+                chipServeur.setText("Vérification...");
+                chipServeur.setChipBackgroundColor(ColorStateList.valueOf(fondChargement));
+                chipServeur.setChipStrokeColor(ColorStateList.valueOf(fondChargement));
+                chipServeur.setTextColor(blanc);
+                break;
+            case SUCCES:
+                boolean ok = resultat.donnees != null && "ok".equalsIgnoreCase(resultat.donnees.getStatut());
+                chipServeur.setText(ok ? "Serveur en ligne" : "Serveur hors ligne");
+                int couleurSucces = ok ? vert : rouge;
+                chipServeur.setChipBackgroundColor(ColorStateList.valueOf(couleurSucces));
+                chipServeur.setChipStrokeColor(ColorStateList.valueOf(couleurSucces));
+                chipServeur.setTextColor(blanc);
+                break;
+            case ERREUR:
+                chipServeur.setText("Serveur hors ligne");
+                chipServeur.setChipBackgroundColor(ColorStateList.valueOf(rouge));
+                chipServeur.setChipStrokeColor(ColorStateList.valueOf(rouge));
+                chipServeur.setTextColor(blanc);
+                break;
+        }
     }
 
     private void lancerAnalyse() {
@@ -109,18 +158,15 @@ public class MainActivity extends AppCompatActivity {
         int couleur = ContextCompat.getColor(this, spam ? R.color.danger : R.color.safe);
         int fond = ContextCompat.getColor(this, spam ? R.color.danger_container : R.color.safe_container);
 
-        // Couleurs de la carte
         cardResultat.setCardBackgroundColor(fond);
         cardResultat.setStrokeColor(couleur);
 
-        // Icône
         ImageView ivVerdict = findViewById(R.id.ivVerdict);
         ivVerdict.setImageResource(spam ? R.drawable.ic_dangerous : R.drawable.ic_check_circle);
         ivVerdict.setBackgroundTintList(ColorStateList.valueOf(couleur));
         ImageViewCompat.setImageTintList(ivVerdict,
                 ColorStateList.valueOf(ContextCompat.getColor(this, R.color.on_primary)));
 
-        // Textes
         TextView tvVerdict = findViewById(R.id.tvVerdict);
         tvVerdict.setText(spam ? R.string.verdict_spam : R.string.verdict_fiable);
         tvVerdict.setTextColor(couleur);
@@ -129,13 +175,11 @@ public class MainActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.tvConseil))
                 .setText(spam ? R.string.conseil_spam : R.string.conseil_fiable);
 
-        // Jauge animée
         LinearProgressIndicator barre = findViewById(R.id.barreConfiance);
         barre.setIndicatorColor(couleur);
         barre.setProgressCompat(0, false);
         barre.setProgressCompat(r.getConfiance(), true);
 
-        // Apparition : fondu + glissement, puis défilement jusqu'à la carte
         cardResultat.setVisibility(View.VISIBLE);
         cardResultat.setAlpha(0f);
         cardResultat.setTranslationY(48f);
