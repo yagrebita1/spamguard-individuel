@@ -1,4 +1,17 @@
-﻿# Réponses — Partie Finale (API hébergée, MVVM et résilience réseau)
+﻿# Réponses du TP — SpamGuard (API Locale & API Hébergée)
+
+- **Étudiant :** YAKAWA GREGOIRE BIHINA
+- **Établissement / Classe :** SUP'PTIC Yaoundé — ITT2B (Groupe 4), spécialité Informatique Réseau (IR)
+
+---
+
+## Partie 1 — Configuration et tests avec l'API en local
+- **Adresse locale & accès réseau :** configuration de l'URL locale (ex. `http://10.0.2.2:<port>/` sur émulateur Android ou `http://<IP_PC>:<port>/` sur appareil physique connecté au même réseau local) dans `RetrofitClient`.
+- **Sécurité réseau en développement local (`AndroidManifest.xml` / `network_security_config.xml`) :** autorisation explicite du trafic HTTP non chiffré (`android:usesCleartextTraffic="true"` ou règle `networkSecurityConfig` dédiée à l'hôte local) uniquement pour les tests en environnement local, tout en conservant `<uses-permission android:name="android.permission.INTERNET" />`.
+- **Flux d'analyse (`POST /api/analyser`) :** envoi du message saisi par l'utilisateur (`RequeteAnalyse`), réception de la réponse JSON (`ReponseAnalyse`) et affichage du verdict (spam / fiable), du pourcentage de confiance et du conseil associé.
+- **Vérifications effectuées en local :** contrôle des logs/réponses HTTP, gestion des erreurs de connexion lorsque le serveur local n'était pas démarré ou que l'adresse IP/port était incorrect.
+
+---
 
 ## Partie A — Tableau des routes de l'API (`https://spamguard.sikapal.org/`)
 
