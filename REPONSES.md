@@ -6,10 +6,10 @@
 ---
 
 ## Partie 1 — Configuration et tests avec l'API en local
-- **Adresse locale & accès réseau :** configuration de l'URL locale (ex. `http://10.0.2.2:<port>/` sur émulateur Android ou `http://<IP_PC>:<port>/` sur appareil physique connecté au même réseau local) dans `RetrofitClient`.
-- **Sécurité réseau en développement local (`AndroidManifest.xml` / `network_security_config.xml`) :** autorisation explicite du trafic HTTP non chiffré (`android:usesCleartextTraffic="true"` ou règle `networkSecurityConfig` dédiée à l'hôte local) uniquement pour les tests en environnement local, tout en conservant `<uses-permission android:name="android.permission.INTERNET" />`.
-- **Flux d'analyse (`POST /api/analyser`) :** envoi du message saisi par l'utilisateur (`RequeteAnalyse`), réception de la réponse JSON (`ReponseAnalyse`) et affichage du verdict (spam / fiable), du pourcentage de confiance et du conseil associé.
-- **Vérifications effectuées en local :** contrôle des logs/réponses HTTP, gestion des erreurs de connexion lorsque le serveur local n'était pas démarré ou que l'adresse IP/port était incorrect.
+- **Adresse locale & accès réseau :** configuration de l'URL locale (`http://10.0.2.2:<port>/` sur émulateur ou `http://<IP_PC>:<port>/` sur téléphone physique connecté au même Wi-Fi) dans `RetrofitClient`.
+- **Sécurité réseau en local (`AndroidManifest.xml` / `network_security_config.xml`) :** autorisation du trafic HTTP local (`usesCleartextTraffic="true"` ou configuration réseau locale) uniquement pendant les tests en local, avec la permission `INTERNET`.
+- **Flux d'analyse (`POST /api/analyser`) :** envoi du message saisi par l'utilisateur (`RequeteAnalyse`), réception de la réponse JSON (`ReponseAnalyse`) et affichage du résultat (spam ou fiable, pourcentage de confiance et conseil).
+- **Tests effectués en local :** vérification des réponses HTTP et gestion des erreurs quand le serveur local était arrêté ou que l'adresse IP/port était mauvais.
 
 ---
 
@@ -17,49 +17,49 @@
 
 | Méthode | Route | Rôle | Données envoyées / Paramètres | Réponse attendue |
 |---|---|---|---|---|
-| `GET` | `/api/sante` | Vérifier la disponibilité et l'état de santé du serveur | Aucun | Objet JSON indiquant l'état du serveur (ex. `statut: "ok"`) |
-| `POST` | `/api/analyser` | Analyser un message pour détecter s'il s'agit d'un spam / arnaque | Corps JSON contenant le texte du message (`RequeteAnalyse`) | Résultat d'analyse (`ReponseAnalyse` : indicateur spam/fiable, score de confiance, etc.) |
+| `GET` | `/api/sante` | Vérifier si le serveur est en ligne et disponible | Aucun | JSON avec l'état du serveur (ex. `statut: "ok"`) |
+| `POST` | `/api/analyser` | Analyser un message pour savoir si c'est un spam | Corps JSON avec le texte du message (`RequeteAnalyse`) | Résultat d'analyse (`ReponseAnalyse` : spam/fiable, score de confiance, etc.) |
 
 ---
 
 ## Partie B — Passage à l'API hébergée sur téléphone physique
-- Configuration de `RetrofitClient` avec l'URL HTTPS de production : `https://spamguard.sikapal.org/`.
-- Retrait de la configuration HTTP local non chiffré (`usesCleartextTraffic` / `networkSecurityConfig`) dans `AndroidManifest.xml`, tout en conservant `<uses-permission android:name="android.permission.INTERNET" />`.
-- Application testée et validée de manière autonome sur téléphone physique (sans serveur local sur le PC).
-- Captures d'écran prises sur téléphone physique :
+- Changement de l'URL dans `RetrofitClient` vers l'API hébergée en HTTPS : `https://spamguard.sikapal.org/`.
+- Suppression de la configuration HTTP locale (`usesCleartextTraffic` / `networkSecurityConfig`) dans `AndroidManifest.xml`, en gardant `<uses-permission android:name="android.permission.INTERNET" />`.
+- Application testée directement sur mon téléphone physique sans lancer de serveur sur le PC.
+- Captures d'écran prises sur le téléphone :
   - Pastille verte (`Serveur en ligne`)
   - Pastille rouge (`Serveur hors ligne` en mode avion)
 
 ---
 
 ## Partie C — Intégration de `/api/sante` en architecture MVVM
-- **Modèle (`EtatServeur`)** : encapsule l'état retourné par `/api/sante`.
-- **Réseau (`ApiService` & `RetrofitClient`)** : déclaration de `@GET("api/sante") Call<EtatServeur> verifierEtatServeur();` et client Retrofit configuré en HTTPS.
-- **Repository (`AnalyseRepository`)** : exécute l'appel asynchrone `.enqueue(...)` et expose un `LiveData<Resultat<EtatServeur>>` (`CHARGEMENT`, `SUCCES`, `ERREUR`).
-- **ViewModel (`AnalyseViewModel`)** : expose l'état observable à la vue (`getEtatServeur()`) et déclenche `verifierServeur()`.
-- **Vue (`MainActivity`)** : observe uniquement le `LiveData` du ViewModel et met à jour `chipServeur` (aucun appel `Retrofit` ni `OkHttp` directement dans l'Activity).
+- **Modèle (`EtatServeur`)** : récupère l'état renvoyé par `/api/sante`.
+- **Réseau (`ApiService` & `RetrofitClient`)** : route `@GET("api/sante") Call<EtatServeur> verifierEtatServeur();` et client Retrofit en HTTPS.
+- **Repository (`AnalyseRepository`)** : lance l'appel asynchrone avec `.enqueue(...)` et met à jour un `LiveData<Resultat<EtatServeur>>` (`CHARGEMENT`, `SUCCES`, `ERREUR`).
+- **ViewModel (`AnalyseViewModel`)** : expose `getEtatServeur()` et appelle `verifierServeur()`.
+- **Vue (`MainActivity`)** : observe seulement le `LiveData` du ViewModel et met à jour `chipServeur` (aucun appel Retrofit directement dans l'Activity).
 
 ---
 
 ## Partie D — Tableau des scénarios d'erreur
 
-| # | Situation testée | Callback Retrofit | Comportement / Exception observée | Explication |
+| # | Situation testée | Méthode appelée | Ce qui s'est passé | Pourquoi |
 |---|---|---|---|---|
-| 1 | Téléphone en mode avion + appel | `onFailure` | `UnknownHostException` / `ConnectException` | Aucune interface réseau active ; la requête ne peut pas partir vers Internet. |
-| 2 | Faute de frappe dans le nom de domaine | `onFailure` | `UnknownHostException` | Échec de résolution DNS : le domaine n'existe pas. |
-| 3 | URL en `http://` au lieu de `https://` | `onFailure` / `IOException` | Blocage cleartext ou échec de connexion / redirection | Android bloque par défaut le trafic HTTP clair et le serveur cible attend du HTTPS. |
-| 4 | Chemin erroné dans `ApiService` (`api/sant`) | `onResponse` (`isSuccessful() == false`) | Réponse HTTP `404` (`Not Found`) | Le serveur est joint, mais l'endpoint demandé n'existe pas. |
-| 5 | Texte composé uniquement d'espaces (`"   "`) | `onResponse` (`isSuccessful() == false`) | Réponse HTTP `400` / `422` (selon validation API) | La requête atteint l'API, qui rejette un message vide après `.trim()`. |
+| 1 | Téléphone en mode avion + lancement de l'appel | `onFailure` | L'app affiche que le serveur est hors ligne (`UnknownHostException` / `ConnectException`). | Sans réseau mobile ni Wi-Fi, le téléphone ne peut pas envoyer la requête sur Internet. |
+| 2 | Faute de frappe dans le nom de domaine | `onFailure` | Échec de connexion (`UnknownHostException`). | Le téléphone ne trouve pas l'adresse du serveur parce que le nom de domaine n'existe pas. |
+| 3 | URL mise en `http://` au lieu de `https://` | `onFailure` | La requête est bloquée ou échoue (`IOException` / blocage cleartext). | Android bloque par défaut les connexions `http://` non sécurisées, et le serveur attend du `https://`. |
+| 4 | Mauvais chemin dans `ApiService` (`api/sant`) | `onResponse` (`isSuccessful() == false`) | Le serveur répond avec une erreur `404` (`Not Found`). | On arrive bien à joindre le serveur, mais la route `api/sant` n'existe pas chez lui. |
+| 5 | Envoi d'un texte avec seulement des espaces (`"   "`) | `onResponse` (`isSuccessful() == false`) | Le serveur renvoie une erreur `400` / `422` et refuse l'analyse. | La requête arrive bien à l'API, mais le backend rejette le message parce qu'il est vide une fois les espaces retirés. |
 
 ---
 
 ## Questions de compréhension
 
 1. **Pourquoi respecter l'architecture MVVM (sans appel Retrofit dans `MainActivity`) ?**
-   Cela sépare l'affichage (UI) de la logique réseau et des données, évite les fuites mémoire liées au cycle de vie de l'Activity, facilite la maintenance et permet de conserver l'état lors des changements de configuration.
+   Pour séparer l'interface graphique de la logique réseau, éviter que l'écran se bloque ou perde son état quand on tourne le téléphone, et garder un code plus propre et facile à maintenir.
 
 2. **Quelle est la différence entre `onFailure` et `onResponse` avec `response.isSuccessful() == false` dans Retrofit ?**
-   `onFailure` se produit lorsqu'aucune réponse HTTP valide n'a pu être reçue (panne réseau, DNS introuvable, timeout, erreur TLS/cleartext). `onResponse` indique que le serveur a bien répondu au niveau réseau, mais avec un code HTTP d'erreur (ex. `400`, `404`, `500`) lorsque `isSuccessful()` est `false`.
+   `onFailure` arrive quand la requête n'a même pas pu joindre le serveur (pas d'Internet, mauvaise adresse, pas de HTTPS). `onResponse` avec `isSuccessful() == false` veut dire que le serveur a bien reçu la demande, mais qu'il a renvoyé une erreur HTTP comme `404` ou `400`.
 
 3. **Pourquoi passer en `https://` et retirer `usesCleartextTraffic` en production ?**
-   HTTPS chiffre les échanges entre l'application et le serveur, garantit l'authenticité du serveur et protège les messages analysés contre l'interception ou la modification sur le réseau.
+   Pour chiffrer les données envoyées sur Internet et éviter que quelqu'un puisse lire ou modifier les messages analysés sur le réseau.
